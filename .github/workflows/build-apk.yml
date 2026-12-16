@@ -1,0 +1,52 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install .NET Android Workload
+        run: dotnet workload install android
+
+      - name: Create temporary signing keystore
+        run: |
+          keytool -genkeypair -v -keystore release.keystore -alias budskey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=BudsClient, OU=Local, O=Local, L=Gurugram, S=Haryana, C=IN"
+
+      - name: Build and sign APK
+        run: |
+          dotnet publish GalaxyBudsClient.Android/GalaxyBudsClient.Android.csproj \
+            -c Release \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore=$GITHUB_WORKSPACE/release.keystore \
+            -p:AndroidSigningKeyAlias=budskey \
+            -p:AndroidSigningKeyPass=android \
+            -p:AndroidSigningStorePass=android
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalaxyBudsClient-APK
+          path: GalaxyBudsClient.Android/bin/Release/**/*.apk
